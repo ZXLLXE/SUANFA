@@ -1,107 +1,153 @@
 import sys
 
+
 def read_input(path):
     with open(path, 'r', encoding='utf-8') as f:
         lines = [line.strip() for line in f if line.strip()]
-    K, W, V = map(int, lines[0].split())
-    n = int(lines[1])
+
+    idx = 0
+    K = int(lines[idx])
+    idx += 1
+
+    bags = []
+    for _ in range(K):
+        W, V = map(int, lines[idx].split())
+        bags.append((W, V))
+        idx += 1
+
+    n = int(lines[idx])
+    idx += 1
+
     items = []
-    for i in range(n):
-        w, v, p, c = map(int, lines[2 + i].split())
+    for _ in range(n):
+        w, v, p, c = map(int, lines[idx].split())
         items.append((w, v, p, c))
-    return K, W, V, items
+        idx += 1
 
-def solve_single_3d(W, V, items):
-    # 三维DP，并记录是否选取用于回溯
-    n = len(items)
-    dp = [[[0] * (V + 1) for _ in range(W + 1)] for _ in range(n + 1)]
-    take = [[[False] * (V + 1) for _ in range(W + 1)] for _ in range(n + 1)]
+    return bags, items
 
-    for i in range(1, n + 1):
-        w, v, p, c = items[i - 1]
-        for j in range(W + 1):
-            for l in range(V + 1):
-                dp[i][j][l] = dp[i - 1][j][l]
-                if j >= w and l >= v:
-                    val = dp[i - 1][j - w][l - v] + p
-                    if val > dp[i][j][l]:
-                        dp[i][j][l] = val
-                        take[i][j][l] = True
-
-    plan = []
-    j, l = W, V
-    for i in range(n, 0, -1):
-        if take[i][j][l]:
-            plan.append(i - 1)
-            w, v, p, c = items[i - 1]
-            j -= w
-            l -= v
-    plan.reverse()
-    return dp[n][W][V], plan
-
-def solve_single_rolling(W, V, items):
-    # 二维滚动数组，空间 O(W*V)
-    dp = [[0] * (V + 1) for _ in range(W + 1)]
-    prev = [[None] * (V + 1) for _ in range(W + 1)]
-
-    for idx, (w, v, p, c) in enumerate(items):
-        for j in range(W, w - 1, -1):
-            for l in range(V, v - 1, -1):
-                cand = dp[j - w][l - v] + p
-                if cand > dp[j][l]:
-                    dp[j][l] = cand
-                    prev[j][l] = (j - w, l - v, idx)
-
-    plan = []
-    j, l = W, V
-    while prev[j][l] is not None:
-        pj, pl, idx = prev[j][l]
-        plan.append(idx)
-        j, l = pj, pl
-    plan.reverse()
-    return dp[W][V], plan
 
 def split_bounded(items):
-    # 二进制拆分：(w,v,p,c) -> 若干 0-1 物品
+    """二进制拆分：把 (w, v, p, c) 拆成若干 0-1 物品。"""
     expanded = []
     for orig_idx, (w, v, p, c) in enumerate(items):
+        if c <= 0 or p <= 0:
+            continue
         k = 1
         remain = c
         while remain > 0:
-            take_cnt = min(k, remain)
-            expanded.append((w * take_cnt, v * take_cnt, p * take_cnt, take_cnt, orig_idx))
-            remain -= take_cnt
+            take = min(k, remain)
+            expanded.append((w * take, v * take, p * take, take, orig_idx))
+            remain -= take
             k <<= 1
     return expanded
 
-def solve_single_bounded(W, V, items):
-    expanded = split_bounded(items)
-    dp = [[0] * (V + 1) for _ in range(W + 1)]
-    prev = [[None] * (V + 1) for _ in range(W + 1)]
 
-    for eidx, (w, v, p, cnt, orig_idx) in enumerate(expanded):
+def _dp_table(expanded, W, V):
+    """二维滚动数组 DP，返回 O(WV) 空间的最大价值表。"""
+    dp = [[0] * (V + 1) for _ in range(W + 1)]
+
+    for w, v, p, cnt, orig_idx in expanded:
+        if w > W or v > V or p <= 0:
+            continue
         for j in range(W, w - 1, -1):
+            dj = dp[j]
+            dpw = dp[j - w]
             for l in range(V, v - 1, -1):
-                cand = dp[j - w][l - v] + p
-                if cand > dp[j][l]:
-                    dp[j][l] = cand
-                    prev[j][l] = (j - w, l - v, eidx)
+                cand = dpw[l - v] + p
+                if cand > dj[l]:
+                    dj[l] = cand
+
+    return dp
+
+
+def _hirschberg(expanded, W, V, counts):
+    """分治回溯，在 O(WV) 空间内得到各原始物品选取数量。"""
+    if not expanded or W <= 0 or V <= 0:
+        return
+
+    if len(expanded) == 1:
+        w, v, p, cnt, orig_idx = expanded[0]
+        if w <= W and v <= V and p > 0:
+            counts[orig_idx] += cnt
+        return
+
+    mid = len(expanded) // 2
+    left_items = expanded[:mid]
+    right_items = expanded[mid:]
+
+    left_dp = _dp_table(left_items, W, V)
+    right_dp = _dp_table(right_items, W, V)
+
+    best_val = -1
+    best_j = best_l = 0
+
+    for j in range(W + 1):
+        row_l = left_dp[j]
+        row_r = right_dp[W - j]
+        for l in range(V + 1):
+            cand = row_l[l] + row_r[V - l]
+            if cand > best_val:
+                best_val = cand
+                best_j, best_l = j, l
+
+    _hirschberg(left_items, best_j, best_l, counts)
+    _hirschberg(right_items, W - best_j, V - best_l, counts)
+
+
+def solve_single_bounded(W, V, items, need_plan=True):
+    """单背包：求最大价值；need_plan=True 时回溯各物品选取数量。"""
+    expanded = split_bounded(items)
+    dp = _dp_table(expanded, W, V)
+    best_val = dp[W][V]
 
     counts = [0] * len(items)
-    j, l = W, V
-    while prev[j][l] is not None:
-        pj, pl, eidx = prev[j][l]
-        _, _, _, cnt, orig_idx = expanded[eidx]
-        counts[orig_idx] += cnt
-        j, l = pj, pl
-    return dp[W][V], counts
+    if need_plan and best_val > 0:
+        _hirschberg(expanded, W, V, counts)
+
+    return best_val, counts
+
+
+def solve_multi(bags, items, need_plan=True):
+    """
+    多背包分配：
+    - need_plan=True：逐背包分配，并从剩余数量中扣减；
+    - need_plan=False：用于性能测试，只统计每个背包独立求解的计算量。
+    """
+    total_val = 0
+    all_counts = []
+
+    if not need_plan:
+        for W, V in bags:
+            val, counts = solve_single_bounded(W, V, items, need_plan=False)
+            total_val += val
+            all_counts.append(counts)
+        return total_val, all_counts
+
+    remaining = [[w, v, p, c] for (w, v, p, c) in items]
+
+    for W, V in bags:
+        cur_items = [tuple(x) for x in remaining]
+        val, counts = solve_single_bounded(W, V, cur_items, need_plan=True)
+        total_val += val
+        all_counts.append(counts)
+
+        for i in range(len(remaining)):
+            remaining[i][3] = max(0, remaining[i][3] - counts[i])
+
+    return total_val, all_counts
+
 
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else 'data/input_sample.txt'
-    K, W, V, items = read_input(path)
-    val, counts = solve_single_bounded(W, V, items)
-    print('最大价值:', val)
-    print('各物品选取数量:', counts)
+    bags, items = read_input(path)
+
+    total_val, all_counts = solve_multi(bags, items, need_plan=True)
+
+    print('多背包总最大价值:', total_val)
+    for k, counts in enumerate(all_counts, 1):
+        print(f'背包{k}各物品分配数量:', counts)
+
 
 if __name__ == '__main__':
     main()
