@@ -39,10 +39,32 @@ def solve_single_3d(W, V, items):
     plan.reverse()
     return dp[n][W][V], plan
 
+def solve_single_rolling(W, V, items):
+    # 二维滚动数组，空间 O(W*V)
+    dp = [[0] * (V + 1) for _ in range(W + 1)]
+    prev = [[None] * (V + 1) for _ in range(W + 1)]
+
+    for idx, (w, v, p, c) in enumerate(items):
+        for j in range(W, w - 1, -1):
+            for l in range(V, v - 1, -1):
+                cand = dp[j - w][l - v] + p
+                if cand > dp[j][l]:
+                    dp[j][l] = cand
+                    prev[j][l] = (j - w, l - v, idx)
+
+    plan = []
+    j, l = W, V
+    while prev[j][l] is not None:
+        pj, pl, idx = prev[j][l]
+        plan.append(idx)
+        j, l = pj, pl
+    plan.reverse()
+    return dp[W][V], plan
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else 'data/input_sample.txt'
     K, W, V, items = read_input(path)
-    val, plan = solve_single_3d(W, V, items)
+    val, plan = solve_single_rolling(W, V, items)   # 这里由 3d 改为 rolling
     print('最大价值:', val)
     print('选取物品索引:', plan)
 
