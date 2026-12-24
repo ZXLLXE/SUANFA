@@ -1,0 +1,35 @@
+import sys
+
+def read_input(path):
+    with open(path, 'r', encoding='utf-8') as f:
+        lines = [line.strip() for line in f if line.strip()]
+    K, W, V = map(int, lines[0].split())
+    n = int(lines[1])
+    items = []
+    for i in range(n):
+        w, v, p, c = map(int, lines[2 + i].split())
+        items.append((w, v, p, c))
+    return K, W, V, items
+
+def solve_single_3d(W, V, items):
+    n = len(items)
+    dp = [[[0] * (V + 1) for _ in range(W + 1)] for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        w, v, p, c = items[i - 1]
+        for j in range(W + 1):
+            for l in range(V + 1):
+                dp[i][j][l] = dp[i - 1][j][l]
+                if j >= w and l >= v:
+                    val = dp[i - 1][j - w][l - v] + p
+                    if val > dp[i][j][l]:
+                        dp[i][j][l] = val
+    return dp[n][W][V]
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else 'data/input_sample.txt'
+    K, W, V, items = read_input(path)
+    val = solve_single_3d(W, V, items)
+    print('最大价值:', val)
+
+if __name__ == '__main__':
+    main()
