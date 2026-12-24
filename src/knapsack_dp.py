@@ -12,8 +12,11 @@ def read_input(path):
     return K, W, V, items
 
 def solve_single_3d(W, V, items):
+    # 三维DP，并记录是否选取用于回溯
     n = len(items)
     dp = [[[0] * (V + 1) for _ in range(W + 1)] for _ in range(n + 1)]
+    take = [[[False] * (V + 1) for _ in range(W + 1)] for _ in range(n + 1)]
+
     for i in range(1, n + 1):
         w, v, p, c = items[i - 1]
         for j in range(W + 1):
@@ -23,13 +26,25 @@ def solve_single_3d(W, V, items):
                     val = dp[i - 1][j - w][l - v] + p
                     if val > dp[i][j][l]:
                         dp[i][j][l] = val
-    return dp[n][W][V]
+                        take[i][j][l] = True
+
+    plan = []
+    j, l = W, V
+    for i in range(n, 0, -1):
+        if take[i][j][l]:
+            plan.append(i - 1)
+            w, v, p, c = items[i - 1]
+            j -= w
+            l -= v
+    plan.reverse()
+    return dp[n][W][V], plan
 
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else 'data/input_sample.txt'
     K, W, V, items = read_input(path)
-    val = solve_single_3d(W, V, items)
+    val, plan = solve_single_3d(W, V, items)
     print('最大价值:', val)
+    print('选取物品索引:', plan)
 
 if __name__ == '__main__':
     main()
