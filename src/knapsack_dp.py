@@ -61,12 +61,47 @@ def solve_single_rolling(W, V, items):
     plan.reverse()
     return dp[W][V], plan
 
+def split_bounded(items):
+    # 二进制拆分：(w,v,p,c) -> 若干 0-1 物品
+    expanded = []
+    for orig_idx, (w, v, p, c) in enumerate(items):
+        k = 1
+        remain = c
+        while remain > 0:
+            take_cnt = min(k, remain)
+            expanded.append((w * take_cnt, v * take_cnt, p * take_cnt, take_cnt, orig_idx))
+            remain -= take_cnt
+            k <<= 1
+    return expanded
+
+def solve_single_bounded(W, V, items):
+    expanded = split_bounded(items)
+    dp = [[0] * (V + 1) for _ in range(W + 1)]
+    prev = [[None] * (V + 1) for _ in range(W + 1)]
+
+    for eidx, (w, v, p, cnt, orig_idx) in enumerate(expanded):
+        for j in range(W, w - 1, -1):
+            for l in range(V, v - 1, -1):
+                cand = dp[j - w][l - v] + p
+                if cand > dp[j][l]:
+                    dp[j][l] = cand
+                    prev[j][l] = (j - w, l - v, eidx)
+
+    counts = [0] * len(items)
+    j, l = W, V
+    while prev[j][l] is not None:
+        pj, pl, eidx = prev[j][l]
+        _, _, _, cnt, orig_idx = expanded[eidx]
+        counts[orig_idx] += cnt
+        j, l = pj, pl
+    return dp[W][V], counts
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else 'data/input_sample.txt'
     K, W, V, items = read_input(path)
-    val, plan = solve_single_rolling(W, V, items)   # 这里由 3d 改为 rolling
+    val, counts = solve_single_bounded(W, V, items)
     print('最大价值:', val)
-    print('选取物品索引:', plan)
+    print('各物品选取数量:', counts)
 
 if __name__ == '__main__':
     main()
